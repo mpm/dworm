@@ -31,7 +31,7 @@ internal/
 ├── host/                   # Host-side only
 │   ├── container.go        # Devcontainer lifecycle (up/down/rebuild via devcontainer CLI + docker), workspace folder lookup
 │   ├── remove.go           # `dworm remove`: plan (devcontainer, or its whole Compose project by label) and removal
-│   ├── endpoint.go         # Injects endpoint binary, manages communication
+│   ├── endpoint.go         # Injects endpoint binary (staged/published as root, runs as container user), manages communication
 │   ├── tunnel.go           # Port forwarding (listens locally, proxies to container)
 │   ├── instance.go         # Per-workspace flock, runtime dir, state file (instance_unix.go: flock, setsid, dup2)
 │   ├── instancerun.go      # The instance: lock → socket → host env → devcontainer up → bridge; state machine

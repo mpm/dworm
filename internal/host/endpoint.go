@@ -72,7 +72,12 @@ func (e *EndpointManager) InjectAndStart() error {
 	containerPath := "/tmp/dworm_endpoint"
 	// Rename a unique staged file atomically: existing processes keep their inode.
 	stage := containerPath + "." + filepath.Base(dir)
-	defer exec.Command("docker", "exec", e.containerID, "rm", "-f", stage).Run()
+	// docker cp keeps the host file's UID/GID, which need not be the
+	// container user's (e.g. remote user 1001 with updateRemoteUserUID off,
+	// host user 1000). That user may then neither chmod the staged file nor
+	// move or remove it in the sticky /tmp. Staging therefore runs as root,
+	// and the published binary is root-owned 0755, runnable by every user.
+	defer exec.Command("docker", "exec", "-u", "0", e.containerID, "rm", "-f", stage).Run()
 
 	e.logger.Printf("Copying endpoint binary to container...")
 	copyCmd := exec.Command("docker", "cp", endpointBinaryPath, fmt.Sprintf("%s:%s", e.containerID, stage))
@@ -80,18 +85,15 @@ func (e *EndpointManager) InjectAndStart() error {
 		return fmt.Errorf("failed to copy endpoint binary: %w\noutput: %s", err, string(output))
 	}
 
-	// Make executable
-	chmodCmd := exec.Command("docker", "exec", e.containerID, "chmod", "755", stage)
-	if output, err := chmodCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("failed to chmod endpoint binary: %w\noutput: %s", err, string(output))
-	}
-
-	if output, err := exec.Command("docker", "exec", e.containerID, "mv", "-f", stage, containerPath).CombinedOutput(); err != nil {
-		return fmt.Errorf("failed to publish endpoint: %w: %s", err, output)
+	publishCmd := exec.Command("docker", "exec", "-u", "0", e.containerID, "sh", "-c",
+		`chown 0:0 "$1" && chmod 0755 "$1" && mv -f "$1" "$2"`, "sh", stage, containerPath)
+	if output, err := publishCmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("failed to publish endpoint: %w\noutput: %s", err, string(output))
 	}
 	e.endpointPath = containerPath
 
-	// Start endpoint process
+	// Start endpoint process as the container's default user (not root):
+	// its sockets, agent forwarding and git config belong to that user.
 	e.logger.Printf("Starting endpoint process...")
 	e.cmd = exec.Command("docker", "exec", "-i", e.containerID, containerPath)
 

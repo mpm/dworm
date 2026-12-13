@@ -35,9 +35,14 @@ test -n "$container_id"
 credentials=$(printf 'protocol=https\nhost=fixture.invalid\n\n' | docker exec -i "$container_id" /tmp/dworm-git-credential get)
 [[ "$credentials" == *"password=fixture-secret"* ]]
 
-# Atomically publish a second copy while the original inode is executing.
+# The published endpoint is root-owned 0755, executed by the container user.
+[[ "$(docker exec "$container_id" stat -c '%u:%g %a' /tmp/dworm_endpoint)" == "0:0 755" ]]
+[[ "$(docker exec "$container_id" sh -c 'ps -o user= -p "$(pgrep -f -x /tmp/dworm_endpoint | head -1)"')" != root ]]
+
+# Atomically publish a second copy while the original inode is executing, as
+# dworm does (as root: /tmp is sticky and the binary belongs to root).
 # This also preserves the fixed helper/launcher destination.
-docker exec "$container_id" sh -c 'cp /tmp/dworm_endpoint /tmp/dworm_endpoint.next && mv -f /tmp/dworm_endpoint.next /tmp/dworm_endpoint'
+docker exec -u 0 "$container_id" sh -c 'cp /tmp/dworm_endpoint /tmp/dworm_endpoint.next && mv -f /tmp/dworm_endpoint.next /tmp/dworm_endpoint'
 credentials=$(printf 'protocol=https\nhost=fixture.invalid\n\n' | docker exec -i "$container_id" /tmp/dworm-git-credential get)
 [[ "$credentials" == *"password=fixture-secret"* ]]
 
