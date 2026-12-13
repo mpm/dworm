@@ -203,3 +203,22 @@ not macOS runtime replacement validation.
 - Docker: `test-env-vars.sh`, `test-project-env.sh`, `test-devcontainer-env.sh`,
   and `test-instance.sh` passed. The full Docker suite was not run; real terminal
   emulators other than tmux were not tested.
+
+## v0.9.3 validation record
+
+- `make test-race`, `make build`, and `git diff --check` passed on Linux amd64.
+- The injection unit test (fake `docker`) checks that staging cleanup and the
+  publish step (`chown 0:0`, `chmod 0755`, atomic `mv`) run with `-u 0`, and that
+  only the endpoint start runs as the container's default user.
+- Reproduced and fixed on a Compose devcontainer with remote user `vscode`
+  (UID 1001, `updateRemoteUserUID: false`) on a host user with UID 1000: v0.9.2
+  failed at `chmod`; with the fix the endpoint started (`root:root 0755` binary,
+  process running as `vscode`) and `dworm exec -- id` reported UID 1001. A
+  throwaway `ubuntu:24.04` devcontainer with a matching UID (1000) still worked,
+  including re-injection over the root-owned binary after the endpoint was killed
+  (one reconnect).
+- Docker: `test-embedded-endpoint.sh` (now also checks owner, mode and the
+  endpoint's non-root user; its live replacement runs as root), `test-instance.sh`,
+  `test-env-vars.sh`, `test-project-env.sh`, `test-devcontainer-env.sh`,
+  `test-exec-stdio.sh`, and `test-daemon.sh` passed. The full Docker suite was not
+  run.
